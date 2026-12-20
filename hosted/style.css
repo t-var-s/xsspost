@@ -174,7 +174,9 @@ legend { padding: 0 0 0.5rem; font-weight: 600; }
 .choice + .choice { margin-top: 0.75rem; }
 .choice code { display: block; margin-top: 0.25rem; }
 
-.lab-frame { display: block; width: 100%; height: 11rem; border: 1px solid var(--rule); background: #ffffff; }
+/* The frame stays light in dark mode: reflected HTML brings no colours of its own, and the
+   browser's JSON viewer would otherwise draw light text on the white background. */
+.lab-frame { display: block; width: 100%; height: 11rem; border: 1px solid var(--rule); background: #ffffff; color-scheme: light; }
 
 /* Survey steps: the origin each step happens on sits on its own line above the step. */
 .flow li + li { margin-top: 0.75rem; }
