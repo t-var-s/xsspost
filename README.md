@@ -4,7 +4,7 @@ An interactive, dependency-free demonstration of reflected cross-site scripting 
 
 ![Walkthrough: the survey submission runs script on the private page with all protections off, then the protections panel and comparison show what each mitigation stops](docs/walkthrough.gif)
 
-It accompanies the article [XSS in JSON POST requests (demo included)](https://world.hey.com/ricardo.tavares/xss-in-json-post-requests-demo-included-4f2fbbe1). A "private page" calls its own web service with fetch, and the service reflects what it receives. A survey on another site submits an ordinary HTML form to that service, the browser interprets the reflected JSON as HTML, and script runs in the private page's origin, where it can read cookies and local storage. Five protections can then be switched on one at a time to see what each one actually prevents.
+It accompanies the article [Reflected XSS in JSON APIs (demo included)](https://world.hey.com/ricardo.tavares/xss-in-json-post-requests-demo-included-4f2fbbe1). A "private page" calls its own web service with fetch, and the service reflects what it receives. A survey on another site submits an ordinary HTML form to that service, the browser interprets the reflected JSON as HTML, and script runs in the private page's origin, where it can read cookies and local storage. Five protections can then be switched on one at a time to see what each one actually prevents.
 
 ## Safety warning
 
