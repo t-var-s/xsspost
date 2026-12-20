@@ -17,7 +17,7 @@ This application is intentionally insecure and meant exclusively for local, educ
 ## Requirements
 
 - Node.js 26 (the active LTS line) or newer. Nothing else: no dependencies, no build step.
-- A current browser. See Browser verification below for what was tested.
+- Any modern browser. 
 
 ## Start
 
@@ -37,49 +37,10 @@ Stop the server with Ctrl+C. Settings are kept in memory, so restarting restores
 
 ## Two local origins
 
-One loopback server answers for two origins, which browsers treat as unrelated sites:
-
 - http://localhost:1337 is the vulnerable site: the private page, its synthetic data and the web service at POST /.
 - http://127.0.0.1:1337 is the attacker's site: the survey, the attacker's script at /js and a collector that receives what the script reads.
 
-localhost and 127.0.0.1 are different hosts, so they share neither cookies nor local storage. Their same-origin policy boundary is exactly what the attack crosses: the attacker's page cannot read the private page's data, but script that the private site's own response runs can.
-
-## Walkthrough
-
-The private page is organised in four steps.
-
-1. Your private data. The server sets the cookie xsspost_token and the page stores xsspost_employee_name and xsspost_employee_number in local storage. The page explains their scope, lifetime and JavaScript access, and why cookies are shared across ports while local storage is not.
-2. The web service. The page sends its legitimate JSON request and shows the request and the real response headers. With the defaults, the response is declared Content-Type: text/html even though its body is JSON. This explains why the page still works: response.json() ignores the header, while a browser loading the same response as a document relies on it.
-3. The demonstration.
-    - Lab: submit one of three fixed, harmless examples (plain text, HTML markup, and an image whose error handler only marks its own frame) to the service as an HTML form. A frame shows the response and a list explains how the browser interpreted it.
-    - Survey: open the survey at http://127.0.0.1:1337/, choose a rating and submit. The tab navigates to http://localhost:1337/, flashes the reflected JSON, and is replaced by a "Thank you" page with an educational notice. The terminal prints the synthetic values the injected script sent.
-    - What reached the attacker: back on the private page, the log lists the survey submission and the report.
-4. The protections. Enable protections individually or with the presets, inspect the effective configuration and headers, run the comparison, and submit the survey again.
-
-## Expected results
-
-- All protections off (default): the markup example renders as HTML, the script example runs and can read the cookie, and the survey ends on the thank-you page. The terminal prints xsspost_token, xsspost_employee_name and xsspost_employee_number with their synthetic values.
-- Content-Type application/json only: the response is shown as data (raw text with a "Pretty-print" option in Chromium, a JSON viewer in Firefox), no script runs and the survey stops at the JSON.
-- CSP script-src 'none' only: the markup still renders as HTML, but the script is blocked and the browser console reports a CSP violation. The survey stops at the flash of JSON.
-- Strict request validation only: the survey and the lab receive 415 Unsupported Media Type as JSON. The legitimate request from step 2 still works.
-- HttpOnly only: script still runs and the thank-you page still appears, but xsspost_token is not readable. Local storage is still stolen.
-- nosniff only: no difference from the original behaviour.
-
-## Mitigations
-
-Each protection is explained in detail on the private page: what it does, what it prevents, what it does not prevent, whether it fixes the vulnerability or limits its consequences, and how it interacts with the others.
-
-- Correct response Content-Type. The original ok() function was declared as ok(response, body, type='text/html'), so the service declared its JSON as HTML through a default argument, despite the WARNING comment claiming it set no content type. application/json fixes the underlying bug here. It changes how the browser interprets the response; it does not HTML-encode the body.
-- Content-Security-Policy: script-src 'none'. Stops script in any document created from the response, including inline event handlers. It limits the consequences but does not prevent HTML injection.
-- Strict request validation. Requires an application/json request with exactly the expected fields and values. HTML forms cannot send application/json, and a cross-origin fetch with it needs a CORS preflight the server never approves, so the survey can no longer reach the service. Request content types (what the client sent) and response content types (how the browser should interpret the reply) are different concerns.
-- HttpOnly cookie. Hides the cookie from JavaScript. It protects that cookie's confidentiality but does not prevent XSS: script still runs, reads local storage and can send requests that carry the cookie.
-- X-Content-Type-Options: nosniff. Stops browsers from guessing a different type than the declared one. It complements correct MIME types and is not a universal solution: it never turns a declared text/html into data.
-
-In src/service.js, each mitigation is marked with a "Protection:" comment.
-
-## Reset
-
-The Reset demonstration button at the end of the private page removes only what the demo created: the xsspost_token cookie, the two xsspost_ local storage keys and the server's event log. It also restores the default protections. Reload the page to recreate the synthetic data. The "Original behaviour (defaults)" preset restores the default protections without removing any data. Restarting the server also restores the defaults.
+localhost and 127.0.0.1 are different hosts, so they share neither cookies nor local storage. Their same-origin policy boundary is exactly what the attack crosses: the attacker's page cannot read the private page's data, but a script that the private site's own response runs can.
 
 ## Tests
 
@@ -99,15 +60,6 @@ This runs the Node.js built-in test runner over test/*.test.js. Each test starts
 - Safari does not move focus to buttons and checkboxes with Tab: enable "Press Tab to highlight each item" in Safari's settings, or use Option+Tab.
 - Node.js reports a syntax or import error: check node --version; Node.js 26 or newer is required.
 
-## Browser verification
-
-The complete walkthrough was verified with Playwright in fresh, isolated browser contexts: the lab examples and the survey under the original configuration and each single protection, the comparison, reset (with an unrelated cookie and storage key left untouched), keyboard access, desktop and mobile widths, dark mode, console errors and network requests.
-
-- Chromium 160.0.8195.19: all checks pass.
-- WebKit 27.2 (Playwright build, not Safari itself): all checks pass. When the server upgraded an existing cookie to HttpOnly, WebKit kept returning the old value from document.cookie, even after a reload, so the server now expires the cookie before re-issuing it. WebKit on macOS only moves focus to buttons and checkboxes with Option+Tab by default.
-- Firefox: not verified. The locally installed Playwright Firefox build could not start, so Firefox behaviour (such as its JSON viewer) is described from documentation.
-
-The only console errors are expected ones: CSP violation reports when the CSP protection blocks the injected handler, and "Failed to load resource" for intentional 415 responses.
 
 ## Further reading
 
