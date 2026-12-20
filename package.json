@@ -9,7 +9,7 @@
     "content-security-policy",
     "content-type"
   ],
-  "homepage": "https://world.hey.com/ricardo.tavares/xss-in-json-post-requests-demo-included-4f2fbbe1",
+  "homepage": "https://blog.viewfromtheweb.com/reflected-xss-in-json-apis-demo-included-4f2fbbe1/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/t-var-s/xsspost.git"
