@@ -30,7 +30,7 @@
   document.body.innerHTML = `
     <main class="thanks"><h1>Thank you<br>Who's awesome? You're awesome!</h1></main>
     <aside class="demo-notice" aria-labelledby="demo-notice-title">
-      <h2 id="demo-notice-title">⚠ Educational demo: what just happened</h2>
+      <h2 id="demo-notice-title">Educational demo: what just happened</h2>
       <p>A script from <code>${attackerOrigin}</code> ran inside <code>${location.origin}</code>.
       It looked for the demo's synthetic values:</p>
       <ul id="demo-findings"></ul>
