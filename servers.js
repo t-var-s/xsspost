@@ -1,90 +1,50 @@
-const fs = require('fs');
-const http = require('http');
-const querystring = require('querystring');
-const port = 1337;
-const hosted_files = loadTextFilesFromFolder('hosted');
-const server = http.createServer((request, response) => {
-    let chunks = [];
-    request.on('data', chunk=>chunks.push(chunk));
-    request.on('end', () => {
-        request.body = chunks.join('');
-        switch(request.rawHeaders[1]){
-            case 'localhost:' + port:// to simulate the target server
-                switch(request.method){
-                    case 'GET': respondWithPrivatePage(response); break;
-                    case 'POST': respondWithVulnerableService(response, request); break;
-                    default: respondWith404(response); break;
-                }
-            break;
-            case '127.0.0.1:' + port:// to simulate the attacker resources
-                switch(request.method){
-                    case 'GET':
-                        switch(request.url){
-                            case '/': respondWithForm(response); break;
-                            case '/js': respondWithJSPayload(response); break;
-                            default: respondWith404(response); break;
-                        }
-                    break;
-                    case 'POST': respondWithStorageService(response, request); break;
-                    default: respondWith404(response); break;
-                }
-            break;
-        }
-    });
-});
-function loadTextFilesFromFolder(folder){
-    const filenames = fs.readdirSync(folder);
-    const files = {};
-    for(let f = 0; f < filenames.length; f++){
-        files[filenames[f]] = fs.readFileSync(folder + '/' + filenames[f], 'utf8');
-    }
-    return files;
-}
-function ok(response, body, type='text/html'){
-    response.statusCode = 200;
-    response.setHeader('Content-Type', type);
-    response.end(body);
-}
-function respondWith404(response){
-    response.statusCode = 404;
-    response.setHeader('Content-Type', 'text/plain');
-    response.end('404');
-}
-function respondWithPrivatePage(response){
-    //WARNING: cookie should be HTTP-only
-    response.setHeader('Set-Cookie', ['token=2h0r590rphds8hs30f0suy']);
-    ok(response, hosted_files['private.html']);
-}
-function respondWithForm(response){
-    ok(response, hosted_files['form.html'])
-}
-function respondWithJSPayload(response){
-    ok(response, hosted_files['payload.js'], 'text/javascript');
-}
-function respondWithVulnerableService(response, request){
-    //WARNING: service does not have a CSP header like for example:
-    //response.setHeader("Content-Security-Policy", "script-src 'none'");
-    let parameters = {};
-    try{
-        parameters = JSON.parse(request.body);
-    }catch(error){//WARNING: service also accepts urlencoded form data
-        parameters = querystring.parse(request.body);
-    }
-    if(!parameters.action){
-        ok(response, '{success:false}', 'application/json');
-        return false;
-    }
-    parameters.success = true;
-    const response_body = JSON.stringify(parameters);//WARNING: service reflects parameters
-    ok(response, response_body);//WARNING: service does not set content type header
-}
-function respondWithStorageService(response, request){
-    console.log(request.body);
-    ok(response, '{}', 'application/json');
+// Starts the demo: node servers.js (or npm start).
+// One loopback server answers for two origins, http://localhost:1337 and http://127.0.0.1:1337.
+
+import { LISTEN_HOST, originsFor, readPort } from './src/config.js';
+import { createDemoServer } from './src/server.js';
+
+let port;
+try {
+  port = readPort();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
 }
 
+const server = await createDemoServer();
 
-server.listen(port, '127.0.0.1', () => {
-    console.log(`Start by opening http://localhost:${port}/ in your browser.`);
-    console.log('Compromised data from the page above will be logged here:');
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`Port ${port} is already in use, perhaps by another copy of this demo.`);
+    console.error(`Stop the other process or choose a different port, for example: XSSPOST_PORT=${port + 1} node servers.js`);
+  } else if (error.code === 'EACCES') {
+    console.error(`Permission denied while trying to listen on port ${port}. Choose a port above 1023 with XSSPOST_PORT.`);
+  } else {
+    console.error(`The server could not start: ${error.message}`);
+  }
+  process.exit(1);
 });
+
+server.listen(port, LISTEN_HOST, () => {
+  const origins = originsFor(server.address().port);
+  console.log(`
+xsspost: reflected XSS in POST requests, an educational demo
+
+  WARNING: this application is intentionally insecure. It listens only on
+  ${LISTEN_HOST} and is meant for local use. Prefer a separate browser profile.
+
+  1. Private page (the vulnerable site):  ${origins.target}/
+  2. Survey (the attacker's site):        ${origins.survey}/
+
+Start with the private page. Synthetic data reported by the injected
+script will be printed below. Press Ctrl+C to stop.
+`);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    server.closeAllConnections();
+  });
+}

@@ -1,0 +1,29 @@
+{
+  "name": "xsspost",
+  "version": "2.0.0",
+  "description": "Interactive, dependency-free demo of reflected XSS in JSON POST requests and of how individual mitigations change the outcome.",
+  "keywords": [
+    "xss",
+    "security",
+    "education",
+    "content-security-policy",
+    "content-type"
+  ],
+  "homepage": "https://world.hey.com/ricardo.tavares/xss-in-json-post-requests-demo-included-4f2fbbe1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/t-var-s/xsspost.git"
+  },
+  "license": "MIT",
+  "author": "Ricardo Tavares",
+  "private": true,
+  "type": "module",
+  "main": "servers.js",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node servers.js",
+    "test": "node --test test/*.test.js"
+  }
+}

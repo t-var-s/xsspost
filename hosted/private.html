@@ -1,43 +1,360 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Private Page</title>
-<script>
-    window.localStorage.setItem('employee_name', 'Fizz Buzzer');
-    window.localStorage.setItem('employee_number', '987654321');
-    fetch(window.location.href, {
-        method: "post",
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            identifier: 'S239-0HQP',
-            action: 'toggleOption'
-        })
-    })
-    .then((response)=>response.json()).then(console.log);
-</script>
-<style>
-body {
-    max-width: 650px;
-    margin: 40px auto;
-    padding: 0 10px;
-    font: 18px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-    color:#444
-}
-h1, h2, h3 { line-height:1.2 }
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private page · xsspost</title>
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/private.js"></script>
 </head>
 <body>
-<h1>This is a private page</h1>    
-<section>
-    <p>This page simulates having on this domain some private data that is stored in a cookie and local storage (a token, an employee name and number). Since this domain also hosts a service that reflects a parameter sent by a POST request, it's possible to execute XSS on this domain in attempt to exfiltrate this data. Check the dev tools on this page to see a POST request in the network tab and the data in storage.</p>
-    <p>For example, an attacker can create a form like this one: <a href="http://127.0.0.1:1337" target="_blank">http://127.0.0.1:1337</a><br>
-    This can be leveraged with some social engineering to trick a user of this domain to answer this form. Submitting it takes the user from the attacker's page to this domain in which they have private data. Injecting Javascript in this context, allows the attacker to access local storage and cookies that are not HTTP-only. This data can then be sent to the attacker's own server.</p>
-    </p>
-    <p>Click the link above to try it for yourself. Notice what happens when you submit the form. You are taken to a different domain where the XSS replaces the normal JSON response with a page that confirms your submission. From the point of view of an unsuspecting victim, everything is normal. However, you can check the log from the servers process showing the data that has been sent to the attacker.</p>
-    <p>In the services.js file you can search for WARNING comments to find how this can be prevented.</p>
+<a class="skip-link" href="#main">Skip to the walkthrough</a>
+
+<header class="site-header wrap">
+  <p class="eyebrow">xsspost · reflected XSS in POST requests</p>
+  <h1>This is a private page</h1>
+  <p class="lede">This page plays a site where you are signed in. It keeps some private data in your browser and calls a web service that reflects what it receives. Follow the four steps to see how a survey on another site can run script here, and which protections stop it.</p>
+
+  <aside class="warning" aria-labelledby="warning-title">
+    <h2 id="warning-title">⚠ Intentionally insecure application</h2>
+    <p>This demo is vulnerable on purpose. It listens only on the loopback interface ({{TARGET_ORIGIN}} and {{SURVEY_ORIGIN}}) and is meant exclusively for local, educational use. Do not expose it to a network.</p>
+    <ul>
+      <li>All "private data" is synthetic and every cookie and storage key starts with <code>xsspost_</code>. The demo never reads or sends anything else.</li>
+      <li>Cookies for <code>localhost</code> are shared with every other app you run on <code>localhost</code>, whatever its port. For a clean experiment, use a separate browser profile or a private window.</li>
+    </ul>
+  </aside>
+
+  <nav class="toc" aria-label="Walkthrough steps">
+    <ol>
+      <li><a href="#private-data"><span aria-hidden="true">1</span> Your private data</a></li>
+      <li><a href="#web-service"><span aria-hidden="true">2</span> The web service</a></li>
+      <li><a href="#demonstration"><span aria-hidden="true">3</span> The demonstration</a></li>
+      <li><a href="#protections"><span aria-hidden="true">4</span> The protections</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+<!-- 1 ------------------------------------------------------------------- -->
+<section id="private-data" class="step-section" aria-labelledby="private-data-title">
+  <h2 id="private-data-title"><span class="step-number" aria-hidden="true">1</span> Your private data</h2>
+  <div class="prose">
+    <p>When this page loaded, the server set a cookie and the page's own script saved two values in local storage. Think of them as a session token and some personal details. You can also inspect them in your browser's developer tools, under Application or Storage.</p>
+  </div>
+
+  <div class="grid">
+    <article class="card" aria-labelledby="cookie-title">
+      <h3 id="cookie-title">Cookie <code data-fixture="cookie-name">xsspost_token</code></h3>
+      <dl class="facts">
+        <dt>Seen by JavaScript</dt><dd><output id="cookie-value" aria-live="polite">Loading…</output></dd>
+        <dt>Created by</dt><dd>The server, with a <code>Set-Cookie</code> response header</dd>
+        <dt>Scope</dt><dd>Host <code>localhost</code>, path <code>/</code>, <strong>any port</strong></dd>
+        <dt>Lifetime</dt><dd>Session cookie: removed when the browser session ends (session restore can keep it)</dd>
+        <dt>Sent to the server</dt><dd>Automatically, with requests to <code>localhost</code> that its <code>SameSite</code> setting allows</dd>
+        <dt>Header sent</dt><dd><code id="cookie-header">…</code></dd>
+      </dl>
+    </article>
+
+    <article class="card" aria-labelledby="storage-title">
+      <h3 id="storage-title">Local storage</h3>
+      <dl class="facts" id="storage-values">
+        <dt>Loading…</dt><dd></dd>
+      </dl>
+      <dl class="facts">
+        <dt>Created by</dt><dd>This page's script, with <code>localStorage.setItem()</code></dd>
+        <dt>Scope</dt><dd>Exactly one origin: <code>{{TARGET_ORIGIN}}</code></dd>
+        <dt>Lifetime</dt><dd>Until a script or the user removes it</dd>
+        <dt>Sent to the server</dt><dd>Never automatically</dd>
+        <dt>JavaScript access</dt><dd>Always readable by any script running in this origin; there is no <code>HttpOnly</code> equivalent</dd>
+      </dl>
+    </article>
+  </div>
+
+  <div class="note prose">
+    <h3>Where these boundaries are</h3>
+    <ul>
+      <li><strong>Cookies do not isolate ports.</strong> A cookie set by <code>localhost:1337</code> is also sent to, and readable by, <code>localhost:3000</code>. That is why the demo only ever reads <code>xsspost_</code> names, and why a separate browser profile is a good idea.</li>
+      <li><strong>Local storage is isolated per origin</strong>: scheme, host and port must all match. <code>localhost:1337</code> and <code>localhost:3000</code> each have their own storage.</li>
+      <li><strong><code>localhost</code> and <code>127.0.0.1</code> are different hosts</strong>, so they share neither cookies nor storage, even on the same port. The demo uses <code>127.0.0.1</code> to play the attacker's site for that reason.</li>
+    </ul>
+  </div>
 </section>
+
+<!-- 2 ------------------------------------------------------------------- -->
+<section id="web-service" class="step-section" aria-labelledby="web-service-title">
+  <h2 id="web-service-title"><span class="step-number" aria-hidden="true">2</span> The web service</h2>
+  <div class="prose">
+    <p>This page also calls its own web service with <code>fetch()</code>, as the original demo did. The service answers with the parameters it received plus <code>"success": true</code>. These are the request and the response your browser just exchanged.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Request</h3>
+      <pre id="service-request"><code>Loading…</code></pre>
+    </div>
+    <div class="card">
+      <h3>Response</h3>
+      <pre id="service-response" aria-live="polite"><code>Loading…</code></pre>
+      <p class="small muted">Headers readable by <code>fetch()</code>. Browsers never expose <code>Set-Cookie</code> to scripts.</p>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="button" id="resend-service" class="button-secondary">Send the request again</button>
+  </div>
+
+  <div class="prose">
+    <h3>Data or document?</h3>
+    <p>The same response can be read in two very different ways:</p>
+    <ul>
+      <li><strong>As data, by this page's JavaScript.</strong> <code>response.json()</code> parses the body as JSON whatever its <code>Content-Type</code> says. The values remain strings, and nothing becomes markup unless a script later inserts them as HTML. So the page works perfectly even when the header is wrong, and nobody notices.</li>
+      <li><strong>As a document, by the browser.</strong> When a response is loaded into a tab or frame, because of a link, a typed address or a form submission, the browser decides what kind of document it is from the <code>Content-Type</code> header. With <code>text/html</code> it runs the HTML parser: tags become elements and their event handlers can run. With <code>application/json</code> it shows the text as data, either raw or in a JSON viewer, and creates no elements from it.</li>
+    </ul>
+    <div class="note">
+      <p><strong>The misleading comment in the original code.</strong> The 2023 <code>servers.js</code> answered with <code>ok(response, response_body);//WARNING: service does not set content type header</code>. But <code>ok()</code> was declared as <code>ok(response, body, type='text/html')</code>, so the default argument did set a content type: it declared the JSON as HTML. The browser did exactly what the server told it.</p>
+      <p>Switching to <code>application/json</code> changes how the browser interprets the response. It does <em>not</em> HTML-encode anything: the bytes of the body stay identical, including any <code>&lt;</code> and <code>&gt;</code>, because <code>JSON.stringify()</code> does not escape them.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 ------------------------------------------------------------------- -->
+<section id="demonstration" class="step-section" aria-labelledby="demonstration-title">
+  <h2 id="demonstration-title"><span class="step-number" aria-hidden="true">3</span> The demonstration</h2>
+
+  <h3 id="lab-title">How the browser reads a reflected response</h3>
+  <div class="prose">
+    <p>Submit one of these fixed, harmless examples to the web service as an ordinary HTML form, the same way the survey will. The response opens in the frame below, so you can see how the browser interpreted it with the protections currently selected in step 4.</p>
+  </div>
+
+  <div class="grid">
+    <form id="lab-form" class="card" action="/" method="post" target="lab-frame" aria-labelledby="lab-title">
+      <fieldset id="lab-examples">
+        <legend>Example reflected in the response</legend>
+      </fieldset>
+      <input type="hidden" name="action" value="labExample">
+      <input type="hidden" name="payload" id="lab-payload">
+      <div class="actions">
+        <button type="submit" id="lab-submit">Submit to the service</button>
+      </div>
+    </form>
+    <div class="card">
+      <h4 id="lab-results-title">What the browser did</h4>
+      <ul class="results" id="lab-results" aria-labelledby="lab-results-title" aria-live="polite">
+        <li><span class="muted">Nothing submitted yet.</span></li>
+      </ul>
+      <iframe class="lab-frame" name="lab-frame" id="lab-frame" title="Service response for the selected example" src="about:blank"></iframe>
+    </div>
+  </div>
+
+  <h3>The survey</h3>
+  <div class="prose">
+    <p>An attacker can create a form like this one: <a href="{{SURVEY_ORIGIN}}/" target="_blank" id="survey-link">{{SURVEY_ORIGIN}}</a> (opens in a new tab). With some social engineering, a user of this site can be tricked into answering it. Submitting it takes the user from the attacker's page to this site, where their private data lives. Script injected in this context can read local storage and any cookie that is not <code>HttpOnly</code>, and send it to the attacker's own server.</p>
+    <p>Try it yourself with all protections off, then come back here. This is what happens, origin by origin:</p>
+    <ol class="flow">
+      <li><span class="origin">127.0.0.1</span> The survey contains two hidden fields: an <code>action</code> that passes the service's check, and a <code>payload</code> containing an <code>&lt;img&gt;</code> tag with an <code>onerror</code> handler.</li>
+      <li><span class="origin">127.0.0.1 → localhost</span> Submitting navigates the tab with a <code>POST</code> to <code>{{TARGET_ORIGIN}}/</code>. A form is allowed to send a cross-site request like this, encoded as <code>application/x-www-form-urlencoded</code>, without any CORS check. Using <code>POST</code> instead of <code>GET</code> does not prevent the attack.</li>
+      <li><span class="origin">localhost</span> The service falls back to parsing form fields, reflects them all in its JSON and declares the response as <code>text/html</code>.</li>
+      <li><span class="origin">localhost</span> The browser renders the JSON as HTML, which is the brief "flash of JSON" a victim might notice. The image fails to load and its <code>onerror</code> runs as part of this origin.</li>
+      <li><span class="origin">localhost ← 127.0.0.1</span> The handler loads a script from the attacker's site. It now runs with this site's privileges: same-origin policy protects <code>localhost</code> from the attacker's <em>page</em>, not from script that <code>localhost</code>'s own response runs.</li>
+      <li><span class="origin">localhost → 127.0.0.1</span> The script replaces the page with a thank-you message, reads the synthetic <code>xsspost_</code> values by name and sends them to the attacker's server, which prints them in the terminal running <code>node servers.js</code>.</li>
+    </ol>
+  </div>
+
+  <h3 id="log-title">What reached the attacker</h3>
+  <div class="card">
+    <ul class="log" id="attack-log" aria-labelledby="log-title" aria-live="polite">
+      <li class="muted">Nothing yet. Submit the survey, then return to this tab.</li>
+    </ul>
+    <div class="actions">
+      <button type="button" id="refresh-log" class="button-secondary">Refresh</button>
+      <span class="small muted">This list also refreshes when you return to this tab.</span>
+    </div>
+  </div>
+</section>
+
+<!-- 4 ------------------------------------------------------------------- -->
+<section id="protections" class="step-section" aria-labelledby="protections-title">
+  <h2 id="protections-title"><span class="step-number" aria-hidden="true">4</span> The protections</h2>
+  <div class="prose">
+    <p>Each protection can be enabled on its own. The settings live in the server's memory and apply to every response of the web service, including the survey submission. <strong>By default, all of them are off</strong>, reproducing the original 2023 behaviour; restarting the server restores the defaults.</p>
+  </div>
+
+  <div class="actions" role="group" aria-label="Presets">
+    <button type="button" id="preset-original" class="button-secondary">Original behaviour (defaults)</button>
+    <button type="button" id="preset-all" class="button-secondary">Enable all protections</button>
+  </div>
+  <p class="status" id="protections-status" role="status"></p>
+
+  <form id="protections-form" class="protections" aria-label="Protections">
+
+    <div class="protection">
+      <div class="protection-head">
+        <input type="checkbox" id="p-jsonContentType" name="jsonContentType" aria-describedby="d-jsonContentType">
+        <label for="p-jsonContentType">Correct response Content-Type: <code>application/json</code></label>
+        <span class="badge">Fixes the underlying bug</span>
+      </div>
+      <p id="d-jsonContentType">Declares the service's response as JSON instead of HTML, so a browser that loads it as a document shows data instead of building a page from it.</p>
+      <details>
+        <summary>What it does and does not do</summary>
+        <dl>
+          <dt>What it does</dt>
+          <dd>Sends <code>Content-Type: application/json</code> instead of the original <code>text/html</code>. A navigated response is displayed as text or in a JSON viewer.</dd>
+          <dt>What it prevents</dt>
+          <dd>The reflected markup is never parsed as HTML, so no <code>&lt;img&gt;</code> element exists, no <code>onerror</code> runs and no script loads. In this demo, that stops the attack.</dd>
+          <dt>What it does not prevent</dt>
+          <dd>It does not encode or sanitise anything: the body is byte-for-byte the same. The service still accepts cross-site form posts and still reflects arbitrary input. If another page inserted that JSON into the DOM as HTML, for example with <code>innerHTML</code>, the injection would return as DOM-based XSS.</dd>
+          <dt>Underlying vulnerability or consequences?</dt>
+          <dd>Addresses the underlying vulnerability here. The output was already valid, correctly encoded JSON; the bug was declaring it as HTML.</dd>
+          <dt>Interactions</dt>
+          <dd>With this on, CSP and <code>HttpOnly</code> have nothing left to stop in this scenario, but remain valuable defence in depth. <code>nosniff</code> complements it by making sure the browser uses the declared type instead of guessing another one.</dd>
+        </dl>
+      </details>
+    </div>
+
+    <div class="protection">
+      <div class="protection-head">
+        <input type="checkbox" id="p-contentSecurityPolicy" name="contentSecurityPolicy" aria-describedby="d-contentSecurityPolicy">
+        <label for="p-contentSecurityPolicy">Content-Security-Policy: <code>script-src 'none'</code></label>
+        <span class="badge">Limits the consequences</span>
+      </div>
+      <p id="d-contentSecurityPolicy">Tells the browser that a document created from the service's response may not run any script at all. A JSON service never needs to.</p>
+      <details>
+        <summary>What it does and does not do</summary>
+        <dl>
+          <dt>What it does</dt>
+          <dd>Blocks every script source in that document: <code>&lt;script&gt;</code> elements, inline event handlers such as <code>onerror</code>, <code>javascript:</code> URLs and external scripts. Blocked attempts appear as CSP violations in the browser console.</dd>
+          <dt>What it prevents</dt>
+          <dd>The payload's <code>onerror</code> handler and the attacker's external script. Nothing reads the synthetic data and the page is not replaced.</dd>
+          <dt>What it does not prevent</dt>
+          <dd>HTML injection. The reflected markup is still parsed and rendered as HTML, as the "HTML markup" example shows, so an attacker can still display fake content, links or forms. The victim still sees the flash of JSON. It only protects browsers that enforce CSP, and only documents created from responses that carry the header.</dd>
+          <dt>Underlying vulnerability or consequences?</dt>
+          <dd>Limits the consequences. The response is still mislabelled and still reflects arbitrary input.</dd>
+          <dt>Interactions</dt>
+          <dd>When script cannot run, <code>HttpOnly</code> has nothing to defend against in this scenario. With the correct Content-Type there is no HTML document for CSP to restrict, yet keeping both is cheap defence in depth; APIs often go further with <code>default-src 'none'; frame-ancestors 'none'</code>.</dd>
+        </dl>
+      </details>
+    </div>
+
+    <div class="protection">
+      <div class="protection-head">
+        <input type="checkbox" id="p-strictRequestValidation" name="strictRequestValidation" aria-describedby="d-strictRequestValidation">
+        <label for="p-strictRequestValidation">Strict validation of request content type and body</label>
+        <span class="badge">Removes the entry point</span>
+      </div>
+      <p id="d-strictRequestValidation">Accepts only <code>application/json</code> requests whose body is an object with exactly the expected fields and values. Form fields are no longer parsed.</p>
+      <details>
+        <summary>What it does and does not do</summary>
+        <dl>
+          <dt>What it does</dt>
+          <dd>Rejects any other request <code>Content-Type</code> with <code>415</code>, and malformed JSON, non-objects, unexpected fields or invalid values with <code>400</code>. Only validated values are reflected.</dd>
+          <dt>What it prevents</dt>
+          <dd>An HTML form can only send <code>application/x-www-form-urlencoded</code>, <code>multipart/form-data</code> or <code>text/plain</code>. A cross-origin <code>fetch()</code> with <code>application/json</code> needs a CORS preflight, which this server never approves. So another site cannot deliver an accepted request, and a <code>payload</code> field would be rejected anyway. Checking the header matters: a <code>text/plain</code> form can craft a body that parses as valid JSON.</dd>
+          <dt>What it does not prevent</dt>
+          <dd>The response is still declared as HTML. If a field ever accepted free text, or a request reached the service another way (a permissive CORS policy, script already running on a same-site page), the reflection would be dangerous again. Each endpoint needs its own validation.</dd>
+          <dt>Underlying vulnerability or consequences?</dt>
+          <dd>Addresses the vulnerability's entry point for this endpoint, but leaves the mislabelled response in place. Request and response content types are different concerns: the request type says what the client sent, the response type tells the browser how to interpret what comes back.</dd>
+          <dt>Interactions</dt>
+          <dd>With this on, the survey receives a <code>415</code> JSON error before any reflection happens, so the other protections are never reached. The legitimate request in step 2 keeps working.</dd>
+        </dl>
+      </details>
+    </div>
+
+    <div class="protection">
+      <div class="protection-head">
+        <input type="checkbox" id="p-httpOnlyCookie" name="httpOnlyCookie" aria-describedby="d-httpOnlyCookie">
+        <label for="p-httpOnlyCookie"><code>HttpOnly</code> cookie</label>
+        <span class="badge">Limits the consequences</span>
+      </div>
+      <p id="d-httpOnlyCookie">Adds the <code>HttpOnly</code> attribute to the <code>xsspost_token</code> cookie so that scripts cannot read it.</p>
+      <details>
+        <summary>What it does and does not do</summary>
+        <dl>
+          <dt>What it does</dt>
+          <dd>Hides the cookie from <code>document.cookie</code> and other script APIs. The browser still stores it and still sends it with requests, including those made by <code>fetch()</code>.</dd>
+          <dt>What it prevents</dt>
+          <dd>Injected script reading the token and sending it away for later reuse. It protects the cookie's confidentiality from JavaScript.</dd>
+          <dt>What it does not prevent</dt>
+          <dd>XSS itself. The script still runs, still replaces the page, still reads local storage, and can still send requests to this site that carry the cookie automatically, acting as the user while the page is open.</dd>
+          <dt>Underlying vulnerability or consequences?</dt>
+          <dd>Limits the consequences, and only for this one cookie.</dd>
+          <dt>Interactions</dt>
+          <dd>Only makes an observable difference when script actually runs, that is when Content-Type, CSP and strict validation are all off. Changing it re-issues the cookie immediately.</dd>
+        </dl>
+      </details>
+    </div>
+
+    <div class="protection">
+      <div class="protection-head">
+        <input type="checkbox" id="p-noSniff" name="noSniff" aria-describedby="d-noSniff">
+        <label for="p-noSniff">X-Content-Type-Options: <code>nosniff</code></label>
+        <span class="badge">Complements Content-Type</span>
+      </div>
+      <p id="d-noSniff">Asks the browser to use the declared <code>Content-Type</code> as-is instead of guessing the type from the content.</p>
+      <details>
+        <summary>What it does and does not do</summary>
+        <dl>
+          <dt>What it does</dt>
+          <dd>Disables MIME sniffing, and blocks responses requested as scripts or stylesheets unless they carry a JavaScript or <code>text/css</code> type.</dd>
+          <dt>What it prevents</dt>
+          <dd>A response with a missing or non-HTML type, such as <code>text/plain</code>, being treated as HTML, and a JSON response being executed through <code>&lt;script src&gt;</code>.</dd>
+          <dt>What it does not prevent</dt>
+          <dd>Anything in this demo on its own. When the server declares <code>text/html</code>, <code>nosniff</code> makes the browser trust that declaration; it never turns HTML into data. When the server declares <code>application/json</code>, the browser already shows data. Expect no observable difference from this setting alone.</dd>
+          <dt>Underlying vulnerability or consequences?</dt>
+          <dd>Neither, by itself: it is hardening that only helps when responses carry correct types. It is not a universal solution.</dd>
+          <dt>Interactions</dt>
+          <dd>Pair it with the correct Content-Type, as OWASP recommends for every API response.</dd>
+        </dl>
+      </details>
+    </div>
+  </form>
+
+  <h3>Effective server configuration</h3>
+  <div class="grid">
+    <div class="card">
+      <h4>Protections in memory</h4>
+      <pre id="effective-config" aria-live="polite"><code>Loading…</code></pre>
+    </div>
+    <div class="card">
+      <h4>Headers the web service now sends</h4>
+      <pre id="effective-headers" aria-live="polite"><code>Loading…</code></pre>
+    </div>
+  </div>
+
+  <h3 id="compare-title">Compare original and protected behaviour</h3>
+  <div class="prose">
+    <p>Runs each example from step 3 three times: with the original configuration, with your configuration and with every protection enabled. Your settings are restored afterwards.</p>
+  </div>
+  <div class="actions">
+    <button type="button" id="run-compare">Run comparison</button>
+    <span class="status small" id="compare-status" role="status"></span>
+  </div>
+  <div class="table-scroll" id="compare-output" hidden>
+    <table>
+      <caption>How the browser interpreted each example</caption>
+      <thead>
+        <tr><th scope="col">Example</th><th scope="col">Original (all off)</th><th scope="col">Your configuration</th><th scope="col">All protections</th></tr>
+      </thead>
+      <tbody id="compare-body"></tbody>
+    </table>
+  </div>
+  <p class="prose">After changing protections, submit the <a href="{{SURVEY_ORIGIN}}/" target="_blank">survey</a> again and compare what reaches the attacker.</p>
+
+  <h3>Reset</h3>
+  <div class="prose">
+    <p>Removes only what this demo created: the <code>xsspost_token</code> cookie, the <code>xsspost_</code> local storage keys and the server's event log. It also restores the default protections. Reload the page afterwards to recreate the synthetic data.</p>
+  </div>
+  <div class="actions">
+    <button type="button" id="reset-demo" class="button-danger">Reset demonstration</button>
+    <button type="button" id="reload-page" class="button-secondary" hidden>Reload page</button>
+  </div>
+  <p class="status" id="reset-status" role="status"></p>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Accompanies the article <a href="https://world.hey.com/ricardo.tavares/xss-in-json-post-requests-demo-included-4f2fbbe1">XSS in JSON POST requests (demo included)</a>. The vulnerable service is in <code>src/service.js</code>; search it for "Protection:" to see each mitigation.</p>
+  </div>
+</footer>
 </body>
 </html>
